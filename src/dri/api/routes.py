@@ -287,7 +287,7 @@ async def get_events(
             )
 
         return EventsResponse(
-            timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
+            timestamp=datetime.now(timezone.utc),
             events=event_responses,
             total_count=total,
         )

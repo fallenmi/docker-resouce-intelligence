@@ -1,9 +1,20 @@
 """Pydantic models for HTTP API responses."""
 
-from datetime import datetime
-from typing import List, Dict, Any, Optional, Literal
+from datetime import datetime as _datetime, timezone
+from typing import Annotated, List, Dict, Any, Optional, Literal
 from ..core.root_cause import LLMSummary
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, field_validator
+
+
+def _as_utc(value: _datetime) -> _datetime:
+    """Naive values are storage UTC; aware values are converted to UTC."""
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+# Response timestamps use this type so JSON output always carries a UTC offset.
+datetime = Annotated[_datetime, AfterValidator(_as_utc)]
 
 
 class MetricsResponse(BaseModel):
@@ -306,3 +317,12 @@ class ExplanationResponse(BaseModel):
     reasons: List[str]
     llm_summary: Optional[LLMSummary] = None
     llm_status: str = "disabled"
+
+    @field_validator("llm_summary")
+    @classmethod
+    def _utc_summary(cls, value):
+        """Normalize the imported summary on a copy."""
+        if value is None:
+            return value
+        stamp = _as_utc(value.generated_at)
+        return value.model_copy(update={"generated_at": stamp})
